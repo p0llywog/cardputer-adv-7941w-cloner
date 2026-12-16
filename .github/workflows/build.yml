@@ -1,0 +1,102 @@
+name: Build 7941W Badge Cloner
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: python -m pip install "platformio==6.2.0" "esptool==4.11.0" intelhex
+
+      - name: Resolve firmware version
+        id: version
+        run: |
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          source = Path('src/main.cpp').read_text(encoding='utf-8')
+          m = re.search(r'#define APP_VERSION "([0-9.]+)"', source)
+          if not m:
+              raise SystemExit('APP_VERSION not found')
+          version = m.group(1)
+          print('Firmware version: ' + version)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write('version=' + version + '\n')
+          PY
+
+      - name: Build application
+        run: python -m platformio run
+
+      - name: Merge standalone firmware image
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          python -m esptool --chip esp32s3 merge_bin --output "dist/Cardputer_7941W_Cloner_v${APP_VERSION}.bin" --flash_mode qio --flash_freq 80m --flash_size 8MB 0x0 .pio/build/cardputer_adv/bootloader.bin 0x8000 .pio/build/cardputer_adv/partitions.bin 0xe000 "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" 0x10000 .pio/build/cardputer_adv/firmware.bin
+
+      - name: Prepare M5Launcher app-only image
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: cp .pio/build/cardputer_adv/firmware.bin "dist/Cardputer_7941W_Cloner_v${APP_VERSION}_M5Launcher.bin"
+
+      - name: Verify merged image
+        run: python tools/verify_build.py
+
+      - name: Create SHA-256
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd dist
+          sha256sum "Cardputer_7941W_Cloner_v${APP_VERSION}.bin" > "Cardputer_7941W_Cloner_v${APP_VERSION}.sha256"
+          sha256sum "Cardputer_7941W_Cloner_v${APP_VERSION}_M5Launcher.bin" > "Cardputer_7941W_Cloner_v${APP_VERSION}_M5Launcher.sha256"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}
+          path: |
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}.bin
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}.sha256
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}_M5Launcher.bin
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}_M5Launcher.sha256
+          if-no-files-found: error
+
+      - name: Publish pre-release
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: 7941W Badge Cloner v${{ steps.version.outputs.version }}
+          prerelease: true
+          body: |
+            Прошивка для M5Stack Cardputer ADV (ESP32-S3, 8 MB): чтение пропусков 125 кГц EM4100 и запись болванок T5577 через модуль 7941W (UART).
+
+            - `Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}.bin` — полный объединённый образ (bootloader + partition table + OTA + приложение), записывать с адреса 0x0.
+            - `Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}_M5Launcher.bin` — app-only образ для установки через M5Launcher с microSD.
+
+            Подключение и инструкции — в README.md.
+          files: |
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}.bin
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}.sha256
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}_M5Launcher.bin
+            dist/Cardputer_7941W_Cloner_v${{ steps.version.outputs.version }}_M5Launcher.sha256
