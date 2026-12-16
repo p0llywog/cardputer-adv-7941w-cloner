@@ -1,3 +1,5 @@
 .pio/
 .vscode/
 dist/
+__pycache__/
+*.pyc
