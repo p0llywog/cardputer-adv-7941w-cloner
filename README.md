@@ -62,9 +62,21 @@ esptool.py --chip esp32s3 --port COMx write_flash 0x0 Cardputer_7941W_Cloner_v0.
 
 Порядок копирования: приложите пропуск → `R` → приложите чистую T5577 → `W`.
 
-## Проверка модуля на компьютере
+## Работа с ПК (без Cardputer)
 
-До пайки к Cardputer проверьте, что 7941W рабочий и отвечает на нужном боде, через USB-UART-адаптер: см. [docs/PC_CHECK_RU.md](docs/PC_CHECK_RU.md).
+Модуль 7941W подключается к компьютеру напрямую через USB-UART-адаптер. Для чтения и записи карт в репозитории есть инструмент [`tools/check_7941w.py`](tools/check_7941w.py) (нужен `pyserial`):
+
+```bash
+pip install pyserial
+python tools/check_7941w.py COM3            # интерактивное меню
+python tools/check_7941w.py COM3 --read-id  # прочитать EM4100
+python tools/check_7941w.py COM3 --write-id 2E00B6A302   # записать T5577
+python tools/check_7941w.py COM3 --read-uid          # UID Mifare
+python tools/check_7941w.py COM3 --dump dump.mfd --key FFFFFFFFFFFF   # дамп Mifare 1K
+python tools/check_7941w.py COM3 --clone dump.mfd --key FFFFFFFFFFFF # клон на magic-карту
+```
+
+Возможности: чтение/запись 125 кГц (EM4100/T5577), чтение/запись UID и блоков Mifare Classic, полный дамп 1K в файл и клонирование на UID-изменяемые карты. Подключение к ПК и пошаговая проверка — в [docs/PC_CHECK_RU.md](docs/PC_CHECK_RU.md).
 
 ## Сборка из исходников
 
