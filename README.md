@@ -64,6 +64,8 @@ esptool.py --chip esp32s3 --port COMx write_flash 0x0 Cardputer_7941W_Cloner_v0.
 
 ## Работа с ПК (без Cardputer)
 
+> **Пошаговая инструкция с нуля:** [docs/QUICKSTART_RU.md](docs/QUICKSTART_RU.md) — от установки Python до чтения и записи карт.
+
 Модуль 7941W подключается к компьютеру напрямую через USB-UART-адаптер. Для чтения и записи карт в репозитории есть инструмент [`tools/check_7941w.py`](tools/check_7941w.py) (нужен `pyserial`):
 
 ```bash
